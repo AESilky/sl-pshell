@@ -46,10 +46,10 @@ static shell_notify_fn _notify_of_reinit_reqst;
 
 // Command processor declarations
 static int _cmd_cls(int argc, char** argv, const char* unparsed);
-static int _cmd_dec(int argc, char** argv, const char* unparsed);
+static int _exec_dec(int argc, char** argv, const char* unparsed);
 static int _cmd_ecl(int argc, char** argv, const char* unparsed);
 static int _cmd_help(int argc, char** argv, const char* unparsed);
-static int _cmd_hex(int argc, char** argv, const char* unparsed);
+static int _exec_hex(int argc, char** argv, const char* unparsed);
 static int _cmd_proc_status(int argc, char** argv, const char* unparsed);
 static void _process_line(char* line);
 
@@ -75,7 +75,7 @@ static const cmd_handler_entry_t _cmd_cls_entry = {
     "Clear the terminal screen.\n",
 };
 static const cmd_handler_entry_t _cmd_dec_entry = {
-    _cmd_dec,
+    _exec_dec,
     3,
     "decimal",
     "hexval1 [hexval2] [hexvaln...]]",
@@ -89,7 +89,7 @@ static const cmd_handler_entry_t _cmd_help_entry = {
     "List of commands or information for a specific command(s).\n  -a|--all : Display hidden commands.\n",
 };
 static const cmd_handler_entry_t _cmd_hex_entry = {
-    _cmd_hex,
+    _exec_hex,
     3,
     "hex",
     "decimal1 [decimal2] [decimaln...]]",
@@ -119,7 +119,7 @@ static int _cmd_cls(int argc, char** argv, const char* unparsed) {
     return (0);
 }
 
-static int _cmd_dec(int argc, char** argv, const char* unparsed) {
+static int _exec_dec(int argc, char** argv, const char* unparsed) {
     bool multiple_vals = (argc > 2);
 
     argv++; argc--; // Move past the command name
@@ -229,7 +229,7 @@ static int _cmd_help(int argc, char** argv, const char* unparsed) {
     return (0);
 }
 
-static int _cmd_hex(int argc, char** argv, const char* unparsed) {
+static int _exec_hex(int argc, char** argv, const char* unparsed) {
     bool multiple_vals = (argc > 2);
 
     argv++; argc--; // Move past the command name
