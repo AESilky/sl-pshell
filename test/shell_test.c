@@ -7,6 +7,8 @@
 */
 #include "shell.h"
 
+#include "tests.h"
+
 #include "pico/stdio.h"
 #include "pico/async_context_poll.h"
 
@@ -63,6 +65,11 @@ int main() {
     // Initialize and start the Shell so we can demonstrate that it works.
     shell_modinit("Shell Test", _do_on_char_rdy_irq);
     shell_start();
+
+    // The Shell initializes the Command Processor and starts it.
+    // Register a test module that adds some more commands for testing.
+    tests_modinit();
+    tests_start();
 
     while (1) {
         async_context_poll(&_async_context.core);

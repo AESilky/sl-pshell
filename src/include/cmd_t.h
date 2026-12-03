@@ -23,8 +23,31 @@ extern "C" {
 #define CMD_ENV_EXCEPT (3)
 #define CMD_GEN_EXCEPT (4)
 
+/** Special return values from a Command Function
+ * 
+ * Generally, Command Functions are expected to return 0 if the command encountered
+ * a problem/error - though there isn't anything that requires that. Command Functions
+ * and other, external methods can get the status of the last command executed.
+ * 
+ * However, there are some 'Special' return values that are instructions to the
+ * command processor to perform a specific function.
+ * 
+ * All Special return values are negative and less than `CMD_RV_SPECIAL_BASE_` (-100)
+ */
+#define CMD_RV_SPECIAL_BASE_    (-100)
+/** 
+ * @brief Invoke MORE handling to allow a command to return more than a screen of output
+ * 
+ * A function that returns this value must have a `cmd_handler_exm_entry_t` type
+ * handler entry structure rather than a standard `cmd_handler_entry_t`. The
+ * `cmd_handler_exm_entry_t` has an additional method defined that is called back
+ * by the MORE processing. See the definition for the `cmd_more_cb` callback method
+ * for operational details.
+ */
+#define CMD_RV_ENBL_MORE        (CMD_RV_SPECIAL_BASE_ - 1)
+
 /**
- * @brief If `usage` begins with CTRL-A ('\001') it indicate that this command
+ * @brief If `usage` begins with CTRL-A ('\001') it indicates that this command
  *        is an alias for another. The rest of `usage` is the aliased command name.
  */
 #define CMD_ALIAS_INDICATOR '\001'
@@ -55,6 +78,22 @@ typedef enum _CMD_HELP_DISPLAY_FMT_ {
  */
 typedef int (*command_fn)(int argc, char** argv, const char* unparsed);
 
+typedef enum _CMD_MORE_OP {
+    CMD_MORE_CANCEL = 0,
+    CMD_MORE_PAGE,
+    CMD_MORE_LINE
+} cmd_more_op_t;
+
+/**
+ * @brief Function prototype for a 'more' callback.
+ * @ingroup shell
+ *
+ * @param op The `cmd_more_op_t` the user performed.
+ * @return int 0:Complete, >0:More output available, <0: Error
+ *
+ */
+typedef int (*cmd_more_cb)(cmd_more_op_t op);
+
 /**
  * @brief Command handler entry.
  * @ingroup shell
@@ -78,6 +117,16 @@ typedef struct _CMD_HANDLER_ENTRY {
     /** String to print of the full description of the command. */
     char* description;
 } cmd_handler_entry_t;
+
+typedef struct _CMD_HANDLER_EXM_ENTRY {
+    cmd_handler_entry_t base;   // The BASE Command Handler Entry
+    cmd_more_cb more_cb;        // The MORE Callback method
+} cmd_handler_exm_entry_t;
+/**
+ * @brief Helper for registering a `cmd_handler_exm_entry_t` as a `cmd_handler_entry_t`
+ */
+#define CMD_HNDLR_ENT_P(CH) ((const cmd_handler_entry_t*)(&CH))
+
 
 /**
  * @brief Display help for a command.

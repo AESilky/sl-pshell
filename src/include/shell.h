@@ -101,6 +101,21 @@ typedef enum SHELL_ESC_SEQUENCE_ {
 typedef bool (*shell_escape_seq_handler)(sescseq_t seq, const char* chars);
 
 /**
+ * @brief Callback function that gets a character once it is received.
+ * @ingroup shell
+ *
+ * Because the system is message based for cooperative multi-tasking, it isn't possible
+ * to block when trying to read a character from the terminal. To support getting an input
+ * char from the user (not echoing the character) for things like the command processor
+ * and dialogs. The work is handled by the this `term` module and a function is called
+ * from the main message loop once a character is ready.
+ * 
+ * @param ch The character received. The character has not been echoed to the terminal.
+ * @return True if the character has been handled/consumed. False to pass it to the line processor
+ */
+typedef bool (*shell_getchar_callback_fn)(char ch);
+
+/**
  * @brief Callback function that gets the line once it has been received/assembled.
  * @ingroup shell
  *
@@ -170,6 +185,15 @@ extern void shell_do_term_init();
  * @return const char* The prompt
  */
 extern const char* shell_get_prompt();
+
+/**
+ * @brief Get a character of user input. Returns immediately. Calls back when char is ready.
+ * @ingroup shell
+ * @see term_getchar_callback_fn for details on use.
+ * 
+ * @param getchar_cb The callback function to call when a char is ready.
+ */
+extern void shell_getchar(shell_getchar_callback_fn getchar_cb);
 
 /**
  * @brief Get a line of user input. Returns immediately. Calls back when line is ready.
@@ -271,6 +295,15 @@ extern void shell_prompt();
  * Used to redisplay the current prompt line.
  */
 extern void shell_prompt_again();
+
+/**
+ * @brief Enable or disable the prompt
+ * @ingroup shell
+ * 
+ * @param enable true to enable
+ * @return bool prior state of the prompt
+ */
+extern bool shell_prompt_en(bool enable);
 
 /**
  * @brief Print the code-text string. This is 0-n spaces and a character.

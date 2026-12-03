@@ -191,6 +191,18 @@ inline void term_color_fgbg(term_fgcolor_t fg, term_bgcolor_t bg) {
     fflush(stdout);
 }
 
+inline void term_color_inverse(void) {
+    // CSI 7m Invert
+    stdio_put_string("\e[7m", 2 + 2, false, false);
+    stdio_flush();
+}
+
+inline void term_color_invrm(void) {
+    // CSI 27m Remove Invert
+    stdio_put_string("\e[27m", 2 + 3, false, false);
+    stdio_flush();
+}
+
 void term_cursor_bol() {
     putchar(CBOL);
     stdio_flush();

@@ -7,8 +7,8 @@ set(CMAKE_CXX_STANDARD 17)
 # Initialize pico_sdk from installed location
 # (note this can come from environment, CMake cache etc)
 if (NOT DEFINED PICO_BOARD)
-  set(PICO_BOARD pico)  # Regular RP2040 (Pico)
-  #set(PICO_BOARD pico2)  # RP2350 (Pico2)
+  #set(PICO_BOARD pico)  # Regular RP2040 (Pico)
+  set(PICO_BOARD pico2)  # RP2350 (Pico2)
 endif()
 
 if(CMAKE_BUILD_TYPE STREQUAL "Debug")

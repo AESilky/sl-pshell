@@ -235,6 +235,25 @@ extern void term_color_fg(term_fgcolor_t colorn);
 extern void term_color_default(void);
 
 /**
+ * @brief Set the text to inverse, honoring user colors.
+ * @ingroup term
+ * 
+ * @see term_color_invrm To remove the inversion.
+ */
+extern void term_color_inverse(void);
+
+/**
+ * @brief Remove the color inversion (applied by term_color_inverse)
+ * @ingroup term
+ * 
+ * Removes the inversion applied using `term_color_inverse` honoring
+ * the user's/default colors.
+ * 
+ * @see term_color_inverse
+ */
+extern void term_color_invrm(void);
+
+/**
  * @brief Move the cursor to the beginning of the current line.
  * @ingroup term
  */
