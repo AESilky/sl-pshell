@@ -27,6 +27,7 @@ typedef enum _CMD_STATES_ {
     CMD_COLLECTING_LINE,
     CMD_PROCESSING_LINE,
     CMD_EXECUTING_COMMAND,
+    CMD_MORE        // MORE'ing the output from a command
 } cmd_state_t;
 
 

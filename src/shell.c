@@ -53,10 +53,13 @@ static int _wraptext_column;
 static char _wraptext_line[2 * shell_COLUMNS];
 
 static shell_input_available_handler _input_available_handler;
+static shell_getchar_callback_fn _getchar_callback; // Function pointer to be called when a character is available
 static shell_getline_callback_fn _getline_callback; // Function pointer to be called when an input line is ready
 
+static bool _prompt_en;
 static shell_prompt_prov_fn _prompt_prov = _promptprov_def;
 
+static void _getline_continue();
 static void _host_welcome();
 static bool _lb_append(char c);
 static bool _lb_shift_right();
@@ -209,6 +212,37 @@ static shell_escape_seq_handler _get_escseq_handler(sescseq_t escseq) {
     return _escseq_handler[escseq];
 }
 
+static void _process_a_char(char c) {
+    if (!_process_char(c, true)) {
+        // See if there is a handler registered for this, else BEEP
+        if (!shell_handle_control_character(c)) {
+            // Control or 8-bit character we don't deal with
+            putchar(BEL);
+            _esc_collecting = ESC_NOT_IN_PROGRESS;
+        }
+    }
+}
+
+static void _getchar_continue() {
+    int ci;
+
+    // Process characters that are available.
+    if ((ci = term_getc()) >= 0) {
+        char c = (char)ci;
+        if (_getchar_callback) {
+            shell_getchar_callback_fn ch_cb = _getchar_callback;
+            _getchar_callback = NULL;
+            if (ch_cb(c)) {
+                // hook for more to wake back up...
+                term_register_notify_on_input(_input_ready_hook);
+                return;
+            }
+        }
+        _process_a_char(c);
+        _getline_continue();
+    }
+}
+
 static void _getline_continue() {
     int ci;
 
@@ -219,14 +253,7 @@ static void _getline_continue() {
             continue;
         }
         char c = (char)ci;
-        if (!_process_char(c, true)) {
-            // See if there is a handler registered for this, else BEEP
-            if (!shell_handle_control_character(c)) {
-                // Control or 8-bit character we don't deal with
-                putchar(BEL);
-                _esc_collecting = ESC_NOT_IN_PROGRESS;
-            }
-        }
+        _process_a_char(c);
         // `while` will see if there are more chars available
     }
     // No more input chars are available, but we haven't gotten EOL yet,
@@ -532,6 +559,11 @@ const char* shell_get_prompt() {
     return _prompt_prov();
 }
 
+void shell_getchar(shell_getchar_callback_fn getchar_cb) {
+    _getchar_callback = getchar_cb;
+    shell_register_input_available_handler(_getchar_continue);
+}
+
 void shell_getline(shell_getline_callback_fn getline_cb) {
     _getline_callback = getline_cb;
     shell_register_input_available_handler(_getline_continue);
@@ -622,7 +654,6 @@ int shell_printferr(const char* format, ...) {
     int pl = 0;
     if (_host_connected) {
         putchar('\a');
-        term_color_pair_t cs = shell_color_get();
         term_color_error();
         // if (_wraptext_on) {
         //     putchar('\n');
@@ -633,7 +664,7 @@ int shell_printferr(const char* format, ...) {
         pl += vfctprintf(_printc_for_printf_term, NULL, format, xArgs);
         va_end(xArgs);
         term_color_default();
-        shell_set_text_color(cs.fg);
+        term_text_normal();
     }
     return (pl);
 }
@@ -691,13 +722,23 @@ static void _putchar_for_app(char c) {
 }
 
 void shell_prompt() {
-    shell_puts(shell_get_prompt());
+    if (_prompt_en) {
+        shell_puts(shell_get_prompt());
+    }
 }
 
 void shell_prompt_again() {
-    shell_prompt();
-    _line_buf[_line_len] = 0;
-    shell_puts(_line_buf);
+    if (_prompt_en) {
+        shell_prompt();
+        _line_buf[_line_len] = 0;
+        shell_puts(_line_buf);
+    }
+}
+
+bool shell_prompt_en(bool enable) {
+    bool en = _prompt_en;
+    _prompt_en = enable;
+    return (en);
 }
 
 void shell_put_apptext(char* str) {
@@ -806,6 +847,7 @@ void shell_modinit(const char* shell_title, shell_notify_fn notify_of_char_rdy) 
     }
     _modinit_called = true;
 
+    _prompt_en = true;
     _shell_title = shell_title;
     _notify_of_char_rdy = (notify_of_char_rdy ? notify_of_char_rdy : shell_do_input_char_ready);
 

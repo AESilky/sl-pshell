@@ -46,14 +46,17 @@ static shell_notify_fn _notify_of_reinit_reqst;
 
 // Command processor declarations
 static int _cmd_cls(int argc, char** argv, const char* unparsed);
-static int _cmd_dec(int argc, char** argv, const char* unparsed);
 static int _cmd_ecl(int argc, char** argv, const char* unparsed);
 static int _cmd_help(int argc, char** argv, const char* unparsed);
-static int _cmd_hex(int argc, char** argv, const char* unparsed);
 static int _cmd_proc_status(int argc, char** argv, const char* unparsed);
+//
+static void _present_more();
 static void _process_line(char* line);
+static void _process_line_c();
 
 static cmd_entry_ll_t* _cmds = (cmd_entry_ll_t*)0;
+
+static const cmd_handler_exm_entry_t* _em_cmd_ent;
 
 // Command processors framework
 // // dot Commands
@@ -74,26 +77,12 @@ static const cmd_handler_entry_t _cmd_cls_entry = {
     NULL,
     "Clear the terminal screen.\n",
 };
-static const cmd_handler_entry_t _cmd_dec_entry = {
-    _cmd_dec,
-    3,
-    "decimal",
-    "hexval1 [hexval2] [hexvaln...]]",
-    "Convert hex value(s) to decimal.\n",
-};
 static const cmd_handler_entry_t _cmd_help_entry = {
     _cmd_help,
     1,
     "help",
     "[-a|--all] [command_name [command_name...]]",
     "List of commands or information for a specific command(s).\n  -a|--all : Display hidden commands.\n",
-};
-static const cmd_handler_entry_t _cmd_hex_entry = {
-    _cmd_hex,
-    3,
-    "hex",
-    "decimal1 [decimal2] [decimaln...]]",
-    "Convert decimal value(s) to hex.\n",
 };
 
 
@@ -115,35 +104,6 @@ static int _cmd_cls(int argc, char** argv, const char* unparsed) {
         return (-1);
     }
     term_clear(true);
-
-    return (0);
-}
-
-static int _cmd_dec(int argc, char** argv, const char* unparsed) {
-    bool multiple_vals = (argc > 2);
-
-    argv++; argc--; // Move past the command name
-    if (argc < 1) {
-        // We need at least 1 value to convert
-        cmd_help_display(&_cmd_dec_entry, HELP_INVALID_USAGE);
-        return (-1);
-    }
-    bool valid;
-    while(argc > 0) {
-        uint32_t v = uint_from_hexstr(*argv, &valid);
-        if (!valid) {
-            shell_printferr("Value error - '%s' is not a valid hex value.\n", *argv);
-            return (-1);
-        }
-        // Print the value. If there are more than 1 value, print what they entered and the converted value.
-        if (multiple_vals) {
-            shell_printf("%s: %u\n", *argv, v);
-        }
-        else {
-            shell_printf("%u\n", v);
-        }
-        argv++; argc--;
-    }
 
     return (0);
 }
@@ -229,35 +189,6 @@ static int _cmd_help(int argc, char** argv, const char* unparsed) {
     return (0);
 }
 
-static int _cmd_hex(int argc, char** argv, const char* unparsed) {
-    bool multiple_vals = (argc > 2);
-
-    argv++; argc--; // Move past the command name
-    if (argc < 1) {
-        // We need at least 1 value to convert
-        cmd_help_display(&_cmd_hex_entry, HELP_INVALID_USAGE);
-        return (-1);
-    }
-    bool valid;
-    while (argc > 0) {
-        uint32_t v = uint_from_str(*argv, &valid);
-        if (!valid) {
-            shell_printferr("Value error - '%s' is not a valid decimal value.\n", *argv);
-            return (-1);
-        }
-        // Print the value. If there are more than 1 value, print what they entered and the converted value.
-        // Format the hex value to 2, 4, or 8 characters depending on how large it is.
-        char* hdf = (v > 0xFFFF ? "%08X\n" : (v > 0xFF ? "%04X\n" : "%02X\n"));
-        if (multiple_vals) {
-            shell_printf("%s: ", *argv);
-        }
-        shell_printf(hdf, v);
-        argv++; argc--;
-    }
-
-    return (0);
-}
-
 
 // Internal functions
 
@@ -321,6 +252,55 @@ static void _handle_cc_reinit_terminal(char c) {
     }
 }
 
+static void _clear_more() {
+    term_color_invrm();
+    term_cursor_bol();
+    term_erase_line();
+}
+
+static bool _get_more_ch(char c) {
+    if (!_em_cmd_ent) {
+        _clear_more();
+        return false; // No handler - not sure why we got it
+    }
+    int mrv = 0;
+    cmd_more_op_t mot = CMD_MORE_PAGE;
+    switch (c) {
+        case ' ':
+            mot = CMD_MORE_PAGE;
+            break;
+        case '\n':
+        case '\r':
+            mot = CMD_MORE_LINE;
+            break;
+        case 'Q':
+        case 'q':
+            mot = CMD_MORE_CANCEL;
+            break;
+        default:
+            shell_putc(BEL);
+            goto REREG_;
+    }
+    _clear_more();
+    mrv = _em_cmd_ent->more_cb(mot);
+    if (mrv <= 0) {
+        _em_cmd_ent = NULL;
+        _process_line_c();
+        goto FINALLY_;
+    }
+REREG_:
+    _present_more();
+FINALLY_:
+    return true;
+}
+
+static void _present_more() {
+    _cmd_state = CMD_MORE;
+    term_color_inverse();
+    shell_puts("--MORE--");
+    shell_getchar(_get_more_ch);
+}
+
 static void _process_line(char* line) {
     char* argv[CMD_LINE_MAX_ARGS];
     memset(argv, 0, sizeof(argv));
@@ -348,23 +328,32 @@ static void _process_line(char* line) {
         bool command_matched = false;
 
         if (user_cmd_len > 0) {
-            const cmd_handler_entry_t* cmd;
+            const cmd_handler_entry_t* cmd_hndlr_ent;
             cmd_entry_ll_t* cmds = _cmds;
             int chrv = 0;
 
             while (NULL != cmds) {
-                cmd = cmds->che;
+                cmd_hndlr_ent = cmds->che;
                 cmds = cmds->next;
-                int cmd_name_len = strlen(cmd->name);
-                if (user_cmd_len <= cmd_name_len && user_cmd_len >= cmd->min_match) {
-                    if (0 == strncmp(cmd->name, user_cmd, user_cmd_len)) {
+                int cmd_name_len = strlen(cmd_hndlr_ent->name);
+                if (user_cmd_len <= cmd_name_len && user_cmd_len >= cmd_hndlr_ent->min_match) {
+                    if (0 == strncmp(cmd_hndlr_ent->name, user_cmd, user_cmd_len)) {
                         // This command matches
                         command_matched = true;
                         _cmd_state = CMD_EXECUTING_COMMAND;
                         // Clear the Global Error Number
                         ERRORNO = 0;
-                        chrv = cmd->cmd(argc, argv, line);
-                        _exit_val = chrv;
+                        chrv = cmd_hndlr_ent->cmd(argc, argv, line);
+                        int rv = chrv;
+                        // See if return value is a special one
+                        if (rv == CMD_RV_ENBL_MORE) {
+                            // It is 'MORE' capable and they want to invoke it
+                            _em_cmd_ent = (const cmd_handler_exm_entry_t*)cmd_hndlr_ent;
+                            _present_more();
+                            _exit_val = rv;
+                            return;     // Return now so we don't prompt and enable 'get line'
+                        }
+                        _exit_val = rv;
                         break;
                     }
                 }
@@ -374,7 +363,11 @@ static void _process_line(char* line) {
             }
         }
     }
-    // Get another command from the user...
+    _process_line_c();
+}
+
+static void _process_line_c() {
+   // Get another command from the user...
     _cmd_state = CMD_COLLECTING_LINE;
     shell_use_cmd_color();
     shell_prompt();
@@ -536,11 +529,12 @@ void cmd_modinit(shell_notify_fn notify_of_reinit_reqst) {
     _cmd_state = CMD_SNOOZING;
     //
     // Register our commands.
+    //
+    //  Dot '.' Commands
+    cmd_register(&_cmd_ecl_entry);              // Echo Command Line
+    //  Regular Commands
     cmd_register(&_cmd_cls_entry);              // Clear Screen
-    cmd_register(&_cmd_dec_entry);
-    cmd_register(&_cmd_ecl_entry);
     cmd_register(&_cmd_help_entry);
-    cmd_register(&_cmd_hex_entry);
 
     // Clear the command history buffers
     for (int i = 0; i < CMD_HIST_LINES; i++) {

@@ -6,6 +6,7 @@ cmake_minimum_required(VERSION 3.13)
 #
 add_executable(sl_shell_test
   shell_test.c
+  tests.c
   util.c
 )
 

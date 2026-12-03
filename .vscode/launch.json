@@ -17,8 +17,27 @@
       "svdFile": "${env:PICO_SDK_PATH}/src/rp2040/hardware_regs/rp2040.svd",
       "runToEntryPoint": "main",
       "openOCDLaunchCommands": [
-        "adapter speed 2000"
+        "adapter speed 1000"
       ]
+    },
+    {
+        "name": "Pico2 Debug (Cortex-Debug)",
+        "cwd": "${workspaceFolder}",
+        "executable": "${command:cmake.launchTargetPath}",
+        "request": "launch",
+        "type": "cortex-debug",
+        "servertype": "openocd",
+        "gdbPath": "${env:ARM_GDB_PATH}",
+        "device": "RP2350",
+        "configFiles": [
+            "interface/cmsis-dap.cfg",
+            "target/rp2350.cfg"
+        ],
+        "svdFile": "${env:PICO_SDK_PATH}/src/rp2350/hardware_regs/rp2350.svd",
+        "runToEntryPoint": "main",
+        "openOCDLaunchCommands": [
+            "adapter speed 1000"
+        ]
     },
     {
       "name": "Pico Debug (Cortex-Debug with external OpenOCD)",
